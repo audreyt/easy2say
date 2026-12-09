@@ -1,0 +1,27 @@
+{
+  "schema": "v2s-capability-receipt/1",
+  "captured_at_millis": 1796839269611,
+  "device": {
+    "manufacturer": "Google",
+    "model": "Pixel 11 Pro Fold",
+    "fingerprint": "google/yogi/yogi:17/CD1A.260905.001.B1/16238327:user/release-keys",
+    "sdk": 37
+  },
+  "speech": "ON-DEVICE RECOGNIZER: available\nREQUESTED: zh-TW\nINSTALLED: cmn-Hant-TW, en-US\nSUPPORTED: cmn-Hans-CN, de-AT, de-BE, de-CH, de-DE, en-AU, en-CA, en-GB, en-IE, en-IN, en-SG, es-ES, es-US, fr-BE, fr-CA, fr-CH, fr-FR, hi-IN, id-ID, it-CH, it-IT, ja-JP, ko-KR, pl-PL, pt-BR, ru-RU, th-TH, tr-TR, vi-VN\nPENDING: none\nONLINE (ignored): none reported",
+  "translation": "SYSTEM TRANSLATION SERVICE: available\nzh-TW → en-US: zh-Hant → en · on device",
+  "vad": {
+    "ort_available": true,
+    "ort_detail": "ok",
+    "silero_model_sha256": "4b2c38dd4beea96bbcf1e2a7693cb7ae0edc03cf6b252d8db5e9fdd3285fb388"
+  },
+  "taigi": {
+    "text_asset_TWPhrases.txt": "bcb435b744ee3e522beb9b18fcc5486a36ed4763c6aa642ce18112fb5d604e31",
+    "text_asset_added_tokens.json": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1",
+    "text_asset_merges.txt": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6",
+    "text_asset_vocab.json": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+    "weights": "missing"
+  },
+  "diarization": {
+    "weights": "missing"
+  }
+}

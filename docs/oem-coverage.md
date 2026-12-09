@@ -15,8 +15,9 @@ the receipt plus the observed outcome to the row below.
 
 ## Matrix (expectations from platform knowledge — verify on hardware)
 
-| Device class | On-device speech | Translation | VAD (ORT+Silero) | Taigi/Diarizer | Status |
+| Device class | On-device speech | Translation | VAD | Taigi/Diarizer | Status |
 |---|---|---|---|---|---|
+| Pixel 11 Pro Fold (Android 17, GMS) | ✅ `cmn-Hant-TW` + `en-US` | ✅ `zh-Hant→en` after system pack install | Recognizer bounds; inline Silero for Taigi | weights-gated | Validated — see receipt and dual result |
 | Pixel 6+ (GMS, Play Services current) | ✅ downloadable packs | ✅ GMS backend | ✅ bundled | weights-gated | Reference: validate first |
 | Samsung Galaxy S (One UI 6+, GMS) | ✅ expected (Google packs) | ✅ expected | ✅ bundled | weights-gated | Unverified |
 | Xiaomi/OPPO/vivo global (GMS) | ✅ expected | ✅ expected | ✅ bundled | weights-gated | Unverified |
@@ -31,7 +32,12 @@ Notes:
   (API 34+) are framework APIs, but their *models* come from GMS or the
   OEM. Without a backend, both report empty capability lists, which the
   app surfaces as missing-model status.
-- Silero VAD and the Whisper/Sortformer backends ship in the APK (model +
-  ORT native libs for arm64-v8a/x86_64) and never depend on GMS.
+- Silero VAD and ORT native libs ship in the APK (arm64-v8a/x86_64) and never
+  depend on GMS. System recognition uses recognizer bounds rather than a
+  parallel recorder; Taigi weights and the Sortformer export remain external or
+  blocked as documented.
+- Pixel evidence: `docs/android-pixel-11-pro-fold-receipt.json` and the recorded
+  result in `docs/android-dual-lane-validation.md`. That run covers caption and
+  dual-lane paths; automatic conversation mode was not exercised.
 - Dual-lane additionally requires two concurrent recognizers; see
   `docs/android-dual-lane-validation.md`.

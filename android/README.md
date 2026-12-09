@@ -62,11 +62,11 @@ cd android
   pinned, but `concat_and_pad`'s data-dependent slice does not export;
   see `docs/android-diarization.md`. Captions stay unlabeled without it.
 - Dual-lane zh→en caption: shipped with supervised fallback
-  (`DualSpeechSession` + `DualLaneSupervisor`); requires hardware
-  validation per `docs/android-dual-lane-validation.md`.
+  (`DualSpeechSession` + `DualLaneSupervisor`). Pixel results and remaining
+  hardware cases are recorded in `docs/android-dual-lane-validation.md`.
 - OEM coverage: the app exports capability receipts (button below the
-  transcript); expectations matrix in `docs/oem-coverage.md`, verification
-  pending hardware.
+  transcript); the Pixel receipt and expectations matrix live in
+  `docs/oem-coverage.md`; other OEMs remain unverified.
 
 Release note: the debug APK is ~80 MB (full ORT native libs × 2 ABIs +
   models). Ship releases as an App Bundle (per-ABI native delivery) and
