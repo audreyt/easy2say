@@ -147,6 +147,38 @@ class CaptionComposerTest {
     }
 
     @Test
+    fun dualLaneKeepsEnglishOnlyFinalWithoutPrimaryLatin() {
+        val secondary = lane(
+            event(
+                "The secondary lane survives.",
+                isFinal = true,
+                rangeStartMs = 100,
+                rangeDurationMs = 400,
+                audioFedMs = 500,
+                runs = listOf(AnalyzerRun("The secondary lane survives.", confidence = 0.9)),
+                languageID = "en",
+            )
+        )
+        val rows = CaptionComposer.compose(
+            CaptionLaneState(), secondary,
+            ComposerConfig(primaryLanguageID = "zh-Hant", secondaryLanguageID = "en"),
+        )
+        assertEquals(listOf("The secondary lane survives."), rows.map { it.text })
+        assertTrue(rows.single().isFinal)
+    }
+
+    @Test
+    fun dualLaneShowsEnglishOnlyVolatileWithoutPrimaryLatin() {
+        val secondary = lane(event("English still arriving", audioFedMs = 500))
+        val rows = CaptionComposer.compose(
+            CaptionLaneState(), secondary,
+            ComposerConfig(primaryLanguageID = "zh-Hant", secondaryLanguageID = "en"),
+        )
+        assertEquals(listOf("English still arriving"), rows.map { it.text })
+        assertFalse(rows.single().isFinal)
+    }
+
+    @Test
     fun shortInlineLatinStaysInHanRow() {
         val primary = lane(event("我們來做一個 demo 好嗎", audioFedMs = 500))
         val rows = CaptionComposer.compose(

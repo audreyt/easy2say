@@ -1,3 +1,4 @@
+// allow: SIZE_OK - one deterministic script/timing composition algorithm ported as a unit from Swift.
 package org.audreyt.v2s.android.core
 
 /**
@@ -388,6 +389,29 @@ object CaptionComposer {
 
         // Exclusive, greedy, in-order assignment of English islands.
         val islands = englishIslands(secondary)
+        if (unitFirstArrival.isEmpty()) {
+            val standalone = rowsFrom(
+                material,
+                CharRange(0, material.characters.size),
+                config.primaryLanguageID,
+                isFinalGate = true,
+                extraBoundaries = material.finalEnds,
+            ).toMutableList()
+            val english = englishMaterial(
+                islands,
+                includeVolatile = secondary.volatileRangeStartMs != null,
+                secondary = secondary,
+            )
+            if (!english.isEmpty) {
+                standalone += rowsFrom(
+                    english,
+                    CharRange(0, english.characters.size),
+                    config.secondaryLanguageID,
+                    isFinalGate = true,
+                ).map { it.copy(primaryRange = CharRange(0, 0)) }
+            }
+            return standalone.sortedBy { it.lastArrivalMs }
+        }
         val assigned: MutableList<MutableList<SecondaryIsland>> =
             MutableList(unitFirstArrival.size) { mutableListOf() }
         for (island in islands) {
