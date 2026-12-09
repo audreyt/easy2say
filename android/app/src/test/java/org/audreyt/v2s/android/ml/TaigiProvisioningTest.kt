@@ -10,7 +10,6 @@ class TaigiProvisioningTest {
         val candidates = listOf(
             File("src/main/assets/taigi/$name"),
             File("app/src/main/assets/taigi/$name"),
-            File("/Users/au/w/easy2say/android/app/src/main/assets/taigi/$name"),
         )
         return candidates.firstOrNull { it.isFile } ?: error("asset $name not found")
     }

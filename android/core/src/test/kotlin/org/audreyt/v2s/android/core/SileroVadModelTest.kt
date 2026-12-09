@@ -22,7 +22,6 @@ class SileroVadModelTest {
         val candidates = listOf(
             File("../app/src/main/assets/silero_vad.onnx"),
             File("android/app/src/main/assets/silero_vad.onnx"),
-            File("/Users/au/w/easy2say/android/app/src/main/assets/silero_vad.onnx"),
         )
         return candidates.firstOrNull { it.isFile }
             ?: error("silero_vad.onnx not found; run scripts/export_silero_vad_onnx.py")

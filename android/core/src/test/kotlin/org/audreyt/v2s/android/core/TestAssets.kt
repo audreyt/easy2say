@@ -8,7 +8,6 @@ object TestAssets {
         val candidates = listOf(
             File("../app/src/main/assets/$relative"),
             File("android/app/src/main/assets/$relative"),
-            File("/Users/au/w/easy2say/android/app/src/main/assets/$relative"),
         )
         return candidates.firstOrNull { it.isFile }
             ?: error("$relative not found; run the provisioning script")
