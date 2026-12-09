@@ -234,12 +234,14 @@ struct SettingsView: View {
                             .toggleStyle(.switch)
                             .labelsHidden()
                     }
+#if !APP_STORE
                     Divider()
                     settingsRow(model.localized(.checkForUpdatesAutomatically)) {
                         Toggle("", isOn: $updaterService.automaticallyChecksForUpdates)
                             .toggleStyle(.switch)
                             .labelsHidden()
                     }
+#endif
                     if launchAtLoginService.requiresApproval {
                         Text(model.localized(.enableAtLoginInSystemSettings))
                             .font(.caption)
@@ -263,6 +265,7 @@ struct SettingsView: View {
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+#if !APP_STORE
                     HStack {
                         Spacer()
                         Button {
@@ -274,6 +277,7 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
                     }
+#endif
                 }
                 VersionLink(
                     versionText: model.appVersionDisplayText,

@@ -15,6 +15,8 @@ import android.view.translation.TranslationSpec
 import android.view.translation.Translator
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 
 data class TranslatedResult(
@@ -158,6 +160,69 @@ class SystemTranslationController(
                 direction.targetLane,
                 "System translation session ended: ${error.message ?: "destroyed"}",
             )
+        }
+    }
+
+    /**
+     * Engine-facing translation: translates `text` along a prepared
+     * direction, or returns null when no prepared translator covers it.
+     * Must be called on the main thread, like [translate].
+     */
+    suspend fun translateText(
+        text: String,
+        sourceLanguageTag: String,
+        targetLanguageTag: String,
+    ): String? {
+        checkMainThread()
+        if (text.isEmpty()) return ""
+        val token = generation
+        val direction = directions.firstOrNull {
+            it.sourceLanguageTag == sourceLanguageTag && it.targetLanguageTag == targetLanguageTag
+        } ?: directions.firstOrNull {
+            LanguagePairRouter.covers(sourceLanguageTag, listOf(it.sourceLanguageTag)) &&
+                LanguagePairRouter.covers(targetLanguageTag, listOf(it.targetLanguageTag))
+        } ?: return null
+        val translator = translators[direction]
+        if (translator == null || translator.isDestroyed) return null
+
+        return suspendCancellableCoroutine { continuation ->
+            val cancellation = CancellationSignal()
+            cancellationSignals += cancellation
+            continuation.invokeOnCancellation { cancellation.cancel() }
+            val request = TranslationRequest.Builder()
+                .setFlags(TranslationRequest.FLAG_TRANSLATION_RESULT)
+                .setTranslationRequestValues(
+                    listOf(TranslationRequestValue.forText(text)),
+                )
+                .build()
+            try {
+                translator.translate(
+                    request,
+                    cancellation,
+                    context.mainExecutor,
+                ) { response ->
+                    cancellationSignals -= cancellation
+                    if (!isCurrent(token)) {
+                        continuation.resume(null)
+                        return@translate
+                    }
+                    if (response.translationStatus != TranslationResponse.TRANSLATION_STATUS_SUCCESS) {
+                        continuation.resume(null)
+                        return@translate
+                    }
+                    val translated = response.translationResponseValues[0]
+                        ?.takeIf { it.statusCode == TranslationResponseValue.STATUS_SUCCESS }
+                        ?.text
+                        ?.toString()
+                        ?.trim()
+                        ?.takeIf(String::isNotEmpty)
+                        ?.let { SystemChineseNormalizer.normalize(it, direction.targetLanguageTag) }
+                    continuation.resume(translated)
+                }
+            } catch (error: IllegalStateException) {
+                cancellationSignals -= cancellation
+                continuation.resume(null)
+            }
         }
     }
 

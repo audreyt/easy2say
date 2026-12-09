@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "v2s-android-spike"
 include(":app")
+include(":core")

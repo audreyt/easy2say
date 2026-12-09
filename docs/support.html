@@ -18,5 +18,30 @@
     <p lang="zh-Hant">需要 iOS 26 或 iPadOS 26。允許麥克風後選擇兩種語言再按開始。對話模式若猜錯發言方，點該半邊即可校正。首次選台語時，裝置端模型特化可能需要數分鐘。</p>
     <p><a href="./">Home</a> · <a href="./privacy.html">Privacy</a></p>
   </main>
+  <script>
+    (function () {
+      try {
+        var l = localStorage.getItem("v2s-home-lang");
+        var isZh = l === "zh";
+        if (!l) {
+          var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+          for (var i = 0; i < langs.length; i++) {
+            var tag = (langs[i] || "").toLowerCase();
+            if (tag.indexOf("zh") === 0) { isZh = true; break; }
+            if (tag.indexOf("en") === 0) { break; }
+          }
+        }
+        if (!isZh) return;
+        document.documentElement.lang = "zh-TW";
+        var h1 = document.querySelector("main h1");
+        if (!h1) return;
+        var after = h1;
+        document.querySelectorAll('main p[lang="zh-Hant"]').forEach(function (p) {
+          after.after(p);
+          after = p;
+        });
+      } catch (e) {}
+    })();
+  </script>
 </body>
 </html>

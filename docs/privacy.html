@@ -19,5 +19,30 @@
     <p lang="zh-Hant">本 App 不蒐集個人資料。語音留在裝置上。沒有帳號、分析、廣告識別碼，也沒有由本 App 送出的雲端聽打。</p>
     <p><a href="./">Home</a> · <a href="./support.html">Support</a></p>
   </main>
+  <script>
+    (function () {
+      try {
+        var l = localStorage.getItem("v2s-home-lang");
+        var isZh = l === "zh";
+        if (!l) {
+          var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+          for (var i = 0; i < langs.length; i++) {
+            var tag = (langs[i] || "").toLowerCase();
+            if (tag.indexOf("zh") === 0) { isZh = true; break; }
+            if (tag.indexOf("en") === 0) { break; }
+          }
+        }
+        if (!isZh) return;
+        document.documentElement.lang = "zh-TW";
+        var h1 = document.querySelector("main h1");
+        if (!h1) return;
+        var after = h1;
+        document.querySelectorAll('main p[lang="zh-Hant"]').forEach(function (p) {
+          after.after(p);
+          after = p;
+        });
+      } catch (e) {}
+    })();
+  </script>
 </body>
 </html>

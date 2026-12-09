@@ -24,11 +24,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
 
+#if APP_STORE
+            NSApp.terminate(nil)
+            return
+#else
             terminateSingleInstanceLockOwnerIfNeeded()
             guard waitForSingleInstanceLock(timeout: 2.0) else {
                 NSApp.terminate(nil)
                 return
             }
+#endif
         } else if singleInstanceLockDescriptor < 0 {
             // If Application Support is unavailable we cannot keep a flock lock,
             // but a best-effort handoff still avoids opening duplicate windows.
@@ -109,6 +114,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
 
+#if APP_STORE
+        DistributedNotificationCenter.default().postNotificationName(
+            Self.singleInstanceWakeRequestedNotificationName(for: identifier),
+            object: identifier,
+            userInfo: nil,
+            deliverImmediately: true
+        )
+        existingApplications.first?.activate(options: [.activateAllWindows])
+        NSApp.terminate(nil)
+        return true
+#else
         let requestID = UUID().uuidString
         let wakeRequestedName = Self.singleInstanceWakeRequestedNotificationName(for: identifier)
         let wakeAcknowledgedName = Self.singleInstanceWakeAcknowledgedNotificationName(for: identifier)
@@ -155,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         terminateExistingApplications(existingApplications)
         return false
+#endif
     }
 
     private func runningApplicationsForSingleInstance() -> [NSRunningApplication] {
@@ -319,9 +336,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: identifier,
             queue: .main
         ) { [weak self] notification in
+#if !APP_STORE
             guard let requestID = notification.userInfo?["requestID"] as? String else {
                 return
             }
+#endif
 
             Task { @MainActor [weak self] in
                 guard let self else {
@@ -330,6 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
                 self.settingsWindowController?.showSettings()
                 NSApp.activate(ignoringOtherApps: true)
+#if !APP_STORE
                 DistributedNotificationCenter.default().postNotificationName(
                     wakeAcknowledgedName,
                     object: identifier,
@@ -339,6 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ],
                     deliverImmediately: true
                 )
+#endif
             }
         }
     }

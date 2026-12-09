@@ -27,7 +27,7 @@ private struct SessionStartupFailure: Error, AppLocalizableError {
 }
 
 private enum AppBuildInfo {
-#if os(iOS)
+#if os(iOS) || APP_STORE
     static var marketingVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
@@ -37,6 +37,8 @@ private enum AppBuildInfo {
 #else
     static let marketingVersion = "0.3.40"
     static let buildNumber = "44"
+#endif
+#if os(macOS)
     static let repositoryURLString = "https://github.com/audreyt/easy2say"
     static let repositoryURL = URL(string: repositoryURLString)
 #endif

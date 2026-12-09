@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key>
+    <string>app-store-connect</string>
+    <key>teamID</key>
+    <string>P8PJ468WJ2</string>
+    <key>signingStyle</key>
+    <string>manual</string>
+    <key>provisioningProfiles</key>
+    <dict>
+        <key>org.audreyt.v2s.ios</key>
+        <string>Easy2Say Mac App Store</string>
+    </dict>
+    <key>signingCertificate</key>
+    <string>A9477C312B7472345B52B19A3E6DB072118A5253</string>
+    <key>installerSigningCertificate</key>
+    <string>1D2E1AF7B18A18ED8D2A1AA6AE8107ACC174D6D0</string>
+    <key>uploadSymbols</key>
+    <false/>
+</dict>
+</plist>

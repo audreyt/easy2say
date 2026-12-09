@@ -3,10 +3,13 @@ import Combine
 import Foundation
 import ServiceManagement
 import os.log
+#if !APP_STORE
 import Sparkle
+#endif
 
 @MainActor
 final class UpdaterService: ObservableObject {
+#if !APP_STORE
     private let updaterController: SPUStandardUpdaterController
     private var observation: AnyCancellable?
     private(set) var isStarted = false
@@ -48,6 +51,7 @@ final class UpdaterService: ObservableObject {
             Logger.updater.warning("Sparkle updater failed to start: \(error.localizedDescription)")
         }
     }
+#endif
 }
 
 protocol LaunchAtLoginRegistering: AnyObject {

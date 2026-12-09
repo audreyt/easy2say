@@ -35,7 +35,7 @@ Live speaker labels use [FluidAudio](https://github.com/FluidInference/FluidAudi
 
 - FluidAudio license: [Apache-2.0](LICENSES/FluidAudio.txt)
 - Bundled model: `ios/Resources/Diarization/Sortformer_v2.1.mlmodelc`, the fp16 combined-pipeline Core ML build from [`FluidInference/diar-streaming-sortformer-coreml`](https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml) (`v3/fp16`, CC-BY-4.0), fetched by [`scripts/fetch-diarization-model.sh`](scripts/fetch-diarization-model.sh). Downloaded weights are excluded from this repository.
-- Upstream model: [`nvidia/diar_streaming_sortformer_4spk-v2.1`](https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2.1), governed by the [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/).
+- Upstream model: [`nvidia/diar_streaming_sortformer_4spk-v2.1`](https://huggingface.co/nvidia/diar_streaming_sortformer_4spk-v2.1), governed by the [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/). An Android ONNX export of revision `cd03eee90fbec18297ac31b8c21546e596b7f71c` is not in this repository and is not a substitute for the CC-BY-4.0 Core ML build. See `docs/android-diarization.md`.
 
 ## OpenCC Taiwan phrases
 

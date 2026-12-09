@@ -1,0 +1,35 @@
+{
+  "source_url": "https://raw.githubusercontent.com/snakers4/silero-vad/806dcba3f0b5d95282d0889a074954a2f8c6397b/src/silero_vad/data/silero_vad.jit",
+  "source_commit": "806dcba3f0b5d95282d0889a074954a2f8c6397b",
+  "source_sha256": "e1122837f4154c511485fe0b9c64455f7b929c96fbb8d79fbdb336383ebd3720",
+  "model_sha256": "4b2c38dd4beea96bbcf1e2a7693cb7ae0edc03cf6b252d8db5e9fdd3285fb388",
+  "opset_version": 18,
+  "inputs": {
+    "audio": [
+      1,
+      576
+    ],
+    "recurrent_state": [
+      2,
+      1,
+      128
+    ]
+  },
+  "outputs": {
+    "probability": [
+      1,
+      1
+    ],
+    "state_out": [
+      2,
+      1,
+      128
+    ]
+  },
+  "parity": {
+    "frames": 16,
+    "seed": 806,
+    "max_probability_error": 7.227063179016113e-07,
+    "max_state_error": 3.814697265625e-05
+  }
+}

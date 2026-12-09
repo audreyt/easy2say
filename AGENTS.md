@@ -28,6 +28,12 @@ upward-only scrolling) → `CaptionScreen` drawn verbatim by `CaptionSurface`
   then copy into `Tests/V2STests/Fixtures/AnalyzerTraces/`.
 - `Tests/V2STests/Support/CaptionScreenOracle.swift` is the flicker oracle; change
   it only deliberately, with a self-test in `CaptionScreenOracleTests`.
+- Android (`android/`, minSdk 34): pure-JVM engine in `:core`, app in `:app`.
+  Engine tests: `(cd android && ./gradlew :core:test)`. App unit tests plus
+  debug APK: `(cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug)`.
+  The `:core` port must track `Sources/V2SApp/Captions` + the engine-used
+  subset of `CaptionLanguagePolicy`/`SentenceBoundaryHeuristics`; when the
+  Swift engine changes, port the change and its test coverage to `:core`.
 
 ## Release
 - Versions: macOS `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in both

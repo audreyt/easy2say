@@ -7,18 +7,29 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.V2SAndroidSpike"
         android:usesCleartextTraffic="false">
         <activity
-            android:name=".MainActivity"
+            android:name="org.audreyt.v2s.android.app.Easy2SayActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="Easy2Say"
             android:screenOrientation="unspecified">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Speech probe: still exported for adb, no longer the launcher.
+             am start -n org.audreyt.v2s.android/org.audreyt.v2s.android.spike.MainActivity -->
+        <activity
+            android:name="org.audreyt.v2s.android.spike.MainActivity"
+            android:exported="true"
+            android:label="v2s Speech Probe"
+            android:screenOrientation="unspecified" />
     </application>
 </manifest>

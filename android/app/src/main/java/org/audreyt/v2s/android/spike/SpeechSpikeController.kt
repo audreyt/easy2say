@@ -15,6 +15,7 @@ import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import org.audreyt.v2s.android.core.VADEdge
 
 
 enum class SpikeMode {
@@ -57,6 +58,12 @@ interface SpeechSpikeEvents {
     fun onPartial(result: SpokenResult)
     fun onFinal(result: SpokenResult)
     fun onLanguageDetection(detection: LanguageDetection)
+    /** Speech-bounds edges for engine VAD sealing; default ignores them. */
+    fun onSpeechEdge(edge: VADEdge) = Unit
+    /** Listening actually began (models ready); default ignores it. */
+    fun onRecognitionReady() = Unit
+    /** Terminal failure (no more restarts); default ignores it. */
+    fun onRecognitionFailed(message: String) = Unit
 }
 
 /**
@@ -274,6 +281,7 @@ class SpeechSpikeController(
         events.onStatus("Starting an on-device speech segment…", active = true)
         try {
             currentRecognizer.startListening(intent)
+            events.onRecognitionReady()
         } catch (error: RuntimeException) {
             listening = false
             fail(token, "Could not start speech recognition: ${error.message ?: error.javaClass.simpleName}")
@@ -289,6 +297,7 @@ class SpeechSpikeController(
         override fun onBeginningOfSpeech() {
             if (!isCurrent(token)) return
             routedLanguageTag = null
+            events.onSpeechEdge(VADEdge.ONSET)
             events.onStatus("Hearing speech…", active = true)
         }
 
@@ -297,6 +306,7 @@ class SpeechSpikeController(
 
         override fun onEndOfSpeech() {
             if (!isCurrent(token)) return
+            events.onSpeechEdge(VADEdge.OFFSET)
             events.onStatus("Finalizing this segment…", active = true)
         }
 
@@ -322,9 +332,19 @@ class SpeechSpikeController(
                         "Network/server fallback is forbidden.",
                 )
 
-                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
-                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
-                -> fail(token, "Speech language unavailable (${errorName(error)}).")
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
+                    fail(token, "Speech language unavailable (${errorName(error)}).")
+
+                // The support query can report a language as installed while the
+                // recognizer still needs the on-device pack. Ask Android to fetch it.
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+                    val tags = config?.requestedLanguageTags.orEmpty()
+                    if (tags.isEmpty()) {
+                        fail(token, "Speech language unavailable (${errorName(error)}).")
+                    } else {
+                        downloadLanguages(token, tags, index = 0)
+                    }
+                }
 
                 else -> fail(token, "Speech recognition stopped (${errorName(error)}).")
             }
@@ -471,6 +491,7 @@ class SpeechSpikeController(
         if (!isCurrent(token)) return
         generation += 1
         stopInternal(notify = false)
+        events.onRecognitionFailed(message)
         events.onStatus(message, active = false)
     }
 
@@ -478,6 +499,7 @@ class SpeechSpikeController(
         if (!isCurrent(token)) return
         generation += 1
         stopInternal(notify = false)
+        events.onRecognitionFailed(message)
         events.onStatus(message, active = false)
     }
 
