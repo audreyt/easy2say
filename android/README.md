@@ -32,7 +32,8 @@ engine architecture as iOS: recognizer events → `CaptionCore` reducer →
   Panes then resolve so each half reads one language.
 - Android reports no word timing, so audio ranges are synthesized from a
   monotonic session clock (see `EngineSessionDriver`); recognizer speech
-  bounds remain the fallback. Silero ONNX is the primary VAD tap.
+  bounds drive system-caption VAD. Silero ONNX runs inline on Taigi capture
+  buffers; no parallel microphone tap competes with `SpeechRecognizer`.
 
 ## Verify
 
@@ -44,10 +45,11 @@ cd android
 
 ## On-device ML status
 
-- Silero VAD: shipped. `scripts/export_silero_vad_onnx.py` converts the
-  pinned JIT (same provenance as the Core ML build, parity-checked) to
-  `app/src/main/assets/silero_vad.onnx`; `SileroVadEngine` + `MicVadTap`
-  feed the engine, with recognizer speech-bounds as fallback.
+- Silero VAD: shipped for Taigi. `scripts/export_silero_vad_onnx.py` converts
+  the pinned JIT (same provenance as the Core ML build, parity-checked) to
+  `app/src/main/assets/silero_vad.onnx`; `SileroVadEngine` runs inline in
+  `TaigiCaptureSession`. System recognizers use their own speech bounds because
+  a second `AudioRecord` can silence the recognizer on Android.
 - Taigi Breeze-ASR-26: engine shipped, int8 weights exported on the DGX
   (`~/v2s-work/breeze-onnx/`, not in git). Mel frontend, BPE tokenizer,
   greedy loop, Taiwan normalizer, ORT backend, provisioning, and

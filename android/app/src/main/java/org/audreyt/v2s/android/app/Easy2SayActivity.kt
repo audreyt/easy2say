@@ -37,7 +37,6 @@ import org.audreyt.v2s.android.core.TaigiAsrEngine
 import org.audreyt.v2s.android.core.TaiwanChineseNormalizer
 import org.audreyt.v2s.android.core.VADEdge
 import org.audreyt.v2s.android.core.WhisperTokenizer
-import org.audreyt.v2s.android.ml.MicVadTap
 import org.audreyt.v2s.android.ml.ModelProvisioning
 import org.audreyt.v2s.android.ml.OrtWhisperBackend
 import org.audreyt.v2s.android.ml.SileroVadEngine
@@ -101,8 +100,6 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
     private var pendingConfig: SpikeConfig? = null
     private var translationReady = false
     private var lastDocument = CaptionDocument(emptyList(), 0)
-    private val micVadOwnership = MicVadOwnership { active }
-    private var micVadActive = false
     private var taigiCapture: TaigiCaptureSession? = null
     private var taigiVadEngine: SileroVadEngine? = null
     private var taigiBackend: OrtWhisperBackend? = null
@@ -139,7 +136,6 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
     }
 
     override fun onDestroy() {
-        stopMicVad()
         stopTaigi()
         stopDual()
         driver.stop()
@@ -174,7 +170,7 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
 
     override fun onStatus(message: String, active: Boolean) {
         this.active = active
-        if (!active) stopMicVad()
+        if (!active) stopDual()
         lastStatusMessage = message
         lastStatusActive = active
         renderStatus()
@@ -191,9 +187,7 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
     }
 
     override fun onSpeechEdge(edge: VADEdge) {
-        // Recognizer bounds are the fallback VAD source; Silero owns the
-        // edges while the mic tap runs so the engine never double-seals.
-        if (!micVadActive) driver.onSpeechEdge(edge)
+        driver.onSpeechEdge(edge)
     }
 
     override fun onPartial(result: SpokenResult) {
@@ -317,7 +311,6 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
             driver.start(config)
             speech.start(config)
         }
-        startMicVad()
     }
 
     /** zh→en caption attempts dual recognizers; everything else is single-lane. */
@@ -353,8 +346,7 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
     }
 
     private fun stopDual() {
-        dualSession?.close()
-        dualSession = null
+        dualSession?.also { dualSession = null }?.close()
         laneNote = null
     }
 
@@ -449,75 +441,6 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
         taigiVadEngine = null
         taigiBackend?.close()
         taigiBackend = null
-    }
-
-    /** Starts Silero VAD on a mic tap; recognizer bounds cover any failure. */
-    private fun startMicVad() {
-        if (!active) return
-        micVadActive = false
-        val startup = micVadOwnership.begin()
-        Thread({
-            val engine = try {
-                val bytes = assets.open("silero_vad.onnx").use { it.readBytes() }
-                SileroVadEngine.create(bytes)
-            } catch (error: Exception) {
-                runOnUiThread {
-                    startup.deliver {
-                        noteVadFallback("Silero VAD unavailable (${error.message}); using recognizer bounds.")
-                    }
-                }
-                return@Thread
-            }
-            if (!startup.isCurrent) {
-                engine.close()
-                return@Thread
-            }
-            val tap = MicVadTap(
-                engine = engine,
-                onEdge = { edge -> runOnUiThread { startup.deliver { driver.onSpeechEdge(edge) } } },
-                onError = { message -> runOnUiThread { startup.deliver { noteVadFallback(message) } } },
-            )
-            tap.onStarted = {
-                runOnUiThread { startup.deliver { noteVadSource("VAD: Silero on-device") } }
-            }
-            if (!tap.start()) {
-                engine.close()
-                return@Thread
-            }
-            runOnUiThread {
-                if (startup.handoff {
-                    try {
-                        tap.stop()
-                    } finally {
-                        engine.close()
-                    }
-                }) {
-                    micVadActive = true
-                }
-            }
-        }, "v2s-mic-vad-start").start()
-    }
-
-    private fun stopMicVad() {
-        micVadActive = false
-        micVadOwnership.stop()
-    }
-
-    private fun noteVadSource(message: String) {
-        if (active) {
-            lastStatusMessage = message
-            renderStatus()
-        }
-    }
-
-    private fun noteVadFallback(message: String) {
-        micVadActive = false
-        if (active) {
-            lastStatusMessage = "Listening on device (VAD fallback)"
-            renderStatus()
-            translationStatusView.text = message
-            translationStatusView.setTextColor(warning)
-        }
     }
 
     private fun validatedConfig(): SpikeConfig? {
@@ -862,42 +785,5 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
 
     companion object {
         private const val MICROPHONE_PERMISSION_REQUEST = 41
-    }
-}
-
-/** The UI thread owns the tap; the loader may read its token before opening the mic. */
-internal class MicVadOwnership(private val isActive: () -> Boolean) {
-    @Volatile
-    private var current: Startup? = null
-    private var disposeTap: (() -> Unit)? = null
-
-    fun begin(): Startup {
-        stop()
-        return Startup().also { current = it }
-    }
-
-    fun stop() {
-        current = null
-        val dispose = disposeTap
-        disposeTap = null
-        dispose?.invoke()
-    }
-
-    /** Each startup is its own generation token and hands off at most once. */
-    inner class Startup {
-        val isCurrent: Boolean get() = current === this
-
-        fun handoff(dispose: () -> Unit): Boolean {
-            if (!isCurrent || !isActive()) {
-                dispose()
-                return false
-            }
-            disposeTap = dispose
-            return true
-        }
-
-        fun deliver(callback: () -> Unit) {
-            if (isCurrent && isActive()) callback()
-        }
     }
 }

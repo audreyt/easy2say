@@ -40,6 +40,13 @@ class DualLaneSupervisor(private val listener: Listener) {
         fallback("English lane unavailable ($message); single-lane captions.")
     }
 
+    /** Once engaged, primary contention ends dual capture instead of retrying forever. */
+    fun onPrimaryBusy() {
+        if (state == State.DUAL) {
+            fallback("Dual recognizers could not share the microphone; single-lane captions.")
+        }
+    }
+
     /** Watchdog: secondary never started listening (probing only). */
     fun onSecondaryTimeout() {
         if (state == State.PROBING) fallback("English lane did not start; single-lane captions.")

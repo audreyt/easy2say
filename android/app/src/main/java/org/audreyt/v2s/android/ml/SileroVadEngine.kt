@@ -17,7 +17,7 @@ import org.audreyt.v2s.android.core.VadHysteresis
  * engine (onset 0.5 / offset 0.35, 3 speech / 8 silence frames).
  *
  * Single-threaded: create, process, reset, and close must all happen on one
- * thread ([MicVadTap] owns that thread). Model bytes come from the caller so
+ * thread ([TaigiCaptureSession] owns that thread). Model bytes come from the caller so
  * provisioning (bundled asset today) stays out of the inference path.
  */
 class SileroVadEngine private constructor(

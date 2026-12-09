@@ -1,3 +1,4 @@
+// allow: SIZE_OK - main-thread recognizer state machine owns shared generation and callback state.
 package org.audreyt.v2s.android.spike
 
 import android.Manifest
@@ -8,7 +9,6 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.speech.ModelDownloadListener
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
@@ -64,6 +64,7 @@ interface SpeechSpikeEvents {
     fun onRecognitionReady() = Unit
     /** Terminal failure (no more restarts); default ignores it. */
     fun onRecognitionFailed(message: String) = Unit
+    fun onRecognitionBusy() = Unit
 }
 
 /**
@@ -85,8 +86,6 @@ class SpeechSpikeController(
     private var restartRunnable: Runnable? = null
     private var routedLanguageTag: String? = null
     private var downloadAttempts = mutableSetOf<String>()
-    private var lastFinalSignature: String? = null
-    private var lastFinalTimeMillis = 0L
 
     fun start(newConfig: SpikeConfig) {
         require(Looper.myLooper() == Looper.getMainLooper()) {
@@ -185,6 +184,7 @@ class SpeechSpikeController(
 
         val missing = requested.filterNot { LanguagePairRouter.covers(it, installed) }
         if (missing.isEmpty()) {
+            recognitionIntent = buildRecognitionIntent(LanguagePairRouter.withInstalledLanguageTags(config ?: return, installed))
             beginListening(token)
             return
         }
@@ -281,7 +281,6 @@ class SpeechSpikeController(
         events.onStatus("Starting an on-device speech segment…", active = true)
         try {
             currentRecognizer.startListening(intent)
-            events.onRecognitionReady()
         } catch (error: RuntimeException) {
             listening = false
             fail(token, "Could not start speech recognition: ${error.message ?: error.javaClass.simpleName}")
@@ -292,6 +291,7 @@ class SpeechSpikeController(
         override fun onReadyForSpeech(params: Bundle) {
             if (!isCurrent(token)) return
             events.onStatus("Listening on device", active = true)
+            events.onRecognitionReady()
         }
 
         override fun onBeginningOfSpeech() {
@@ -319,13 +319,16 @@ class SpeechSpikeController(
                 SpeechRecognizer.ERROR_CLIENT,
                 -> scheduleRestart(token, delayMillis = 250L, reason = "Listening for the next segment…")
 
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                    events.onRecognitionBusy()
                     scheduleRestart(token, delayMillis = 750L, reason = "Recognizer busy; retrying…")
+                }
+
+                SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> recreateRecognizer(token)
 
                 SpeechRecognizer.ERROR_NETWORK,
                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
                 SpeechRecognizer.ERROR_SERVER,
-                SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
                 -> fail(
                     token,
                     "The on-device recognizer returned ${errorName(error)}. " +
@@ -407,19 +410,12 @@ class SpeechSpikeController(
 
     private fun commitResult(results: Bundle) {
         val result = resultFrom(results) ?: return
-        val signature = "${result.text}\u0000${result.detectedLanguageTag.orEmpty()}"
-        val now = SystemClock.elapsedRealtime()
-        if (signature == lastFinalSignature && now - lastFinalTimeMillis < 1_500L) return
-
-        lastFinalSignature = signature
-        lastFinalTimeMillis = now
         events.onFinal(result)
     }
 
     private fun resultFrom(results: Bundle): SpokenResult? {
         val text = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             ?.firstOrNull()
-            ?.trim()
             ?.takeIf(String::isNotEmpty)
             ?: return null
         val confidence = results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
@@ -443,6 +439,16 @@ class SpeechSpikeController(
             detectedLanguageTag = languageTag,
             lane = lane,
         )
+    }
+
+    private fun recreateRecognizer(token: Int) {
+        if (!isCurrent(token)) return
+        val currentConfig = config ?: return
+        restartRunnable?.let(mainHandler::removeCallbacks)
+        events.onStatus("Reconnecting the on-device recognizer…", active = true)
+        val restart = Runnable { if (isCurrent(token)) start(currentConfig) }
+        restartRunnable = restart
+        mainHandler.postDelayed(restart, 250L)
     }
 
     private fun scheduleRestart(token: Int, delayMillis: Long, reason: String) {

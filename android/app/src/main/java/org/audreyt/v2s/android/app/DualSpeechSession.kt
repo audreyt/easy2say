@@ -35,14 +35,21 @@ class DualSpeechSession(
         const val SECONDARY_STARTUP_TIMEOUT_MILLIS = 15_000L
     }
 
-    private val supervisor = DualLaneSupervisor(supervisorListener)
-    private val primary = SpeechSpikeController(context, object : SpeechSpikeEvents by primaryEvents {
+    private val supervisor: DualLaneSupervisor = DualLaneSupervisor(object : DualLaneSupervisor.Listener {
+        override fun onDualReady() = supervisorListener.onDualReady()
+        override fun onSingleFallback(reason: String) {
+            secondary.stop()
+            supervisorListener.onSingleFallback(reason)
+        }
+    })
+    private val primary: SpeechSpikeController = SpeechSpikeController(context, object : SpeechSpikeEvents by primaryEvents {
         override fun onRecognitionReady() {
             primaryEvents.onRecognitionReady()
             supervisor.onPrimaryReady()
         }
+        override fun onRecognitionBusy() = supervisor.onPrimaryBusy()
     })
-    private val secondary = SpeechSpikeController(context, object : SpeechSpikeEvents {
+    private val secondary: SpeechSpikeController = SpeechSpikeController(context, object : SpeechSpikeEvents {
         override fun onStatus(message: String, active: Boolean) = Unit
         override fun onCapabilityReport(report: String) = Unit
         override fun onPartial(result: SpokenResult) {

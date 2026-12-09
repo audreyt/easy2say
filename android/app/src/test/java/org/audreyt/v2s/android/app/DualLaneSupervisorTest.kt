@@ -82,6 +82,26 @@ class DualLaneSupervisorTest {
     }
 
     @Test
+    fun primaryContentionAfterDualDemotes() {
+        val listener = RecordingListener()
+        val supervisor = DualLaneSupervisor(listener)
+        supervisor.onPrimaryReady()
+        supervisor.onSecondaryReady()
+        supervisor.onPrimaryBusy()
+        assertEquals(DualLaneSupervisor.State.SINGLE, supervisor.state)
+        assertTrue(listener.fallbacks.single().contains("share the microphone"))
+    }
+
+    @Test
+    fun primaryContentionWhileProbingKeepsWaiting() {
+        val listener = RecordingListener()
+        val supervisor = DualLaneSupervisor(listener)
+        supervisor.onPrimaryBusy()
+        assertEquals(DualLaneSupervisor.State.PROBING, supervisor.state)
+        assertTrue(listener.fallbacks.isEmpty())
+    }
+
+    @Test
     fun startsProbingWithNoReason() {
         val supervisor = DualLaneSupervisor(RecordingListener())
         assertEquals(DualLaneSupervisor.State.PROBING, supervisor.state)
