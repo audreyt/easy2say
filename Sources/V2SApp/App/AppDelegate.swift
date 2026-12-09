@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sourceRefreshTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
+    func showAdvancedSettings() {
+        settingsWindowController?.showSettings()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if acquireSingleInstanceLock() == false {
             if handOffToExistingInstanceIfPossible() {
