@@ -45,6 +45,7 @@ class SystemTranslationController(
     private val events: SystemTranslationEvents,
 ) {
     private val manager = context.getSystemService(TranslationManager::class.java)
+    private val chineseNormalizer = SystemChineseNormalizer(context.assets)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { task ->
         Thread(task, "v2s-system-translation-capabilities")
     }
@@ -216,7 +217,7 @@ class SystemTranslationController(
                         ?.toString()
                         ?.trim()
                         ?.takeIf(String::isNotEmpty)
-                        ?.let { SystemChineseNormalizer.normalize(it, direction.targetLanguageTag) }
+                        ?.let { chineseNormalizer.normalize(it, targetLanguageTag) }
                     continuation.resume(translated)
                 }
             } catch (error: IllegalStateException) {
@@ -383,7 +384,7 @@ class SystemTranslationController(
             ?.toString()
             ?.trim()
             ?.takeIf(String::isNotEmpty)
-            ?.let { SystemChineseNormalizer.normalize(it, direction.targetLanguageTag) }
+            ?.let { chineseNormalizer.normalize(it, direction.targetLanguageTag) }
         if (translated == null) {
             events.onTranslationFailure(
                 sourceText,
