@@ -100,8 +100,7 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
     private var pendingConfig: SpikeConfig? = null
     private var translationReady = false
     private var lastDocument = CaptionDocument(emptyList(), 0)
-    private var micVadTap: MicVadTap? = null
-    private var micVadEngine: SileroVadEngine? = null
+    private val micVadOwnership = MicVadOwnership { active }
     private var micVadActive = false
     private var taigiCapture: TaigiCaptureSession? = null
     private var taigiVadEngine: SileroVadEngine? = null
@@ -172,6 +171,7 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
 
     override fun onStatus(message: String, active: Boolean) {
         this.active = active
+        if (!active) stopMicVad()
         lastStatusMessage = message
         lastStatusActive = active
         renderStatus()
@@ -284,7 +284,6 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
             translation.stop()
             speech.stop()
             driver.stop()
-            stopMicVad()
             stopTaigi()
             stopDual()
             return
@@ -451,45 +450,54 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
 
     /** Starts Silero VAD on a mic tap; recognizer bounds cover any failure. */
     private fun startMicVad() {
-        stopMicVad()
+        if (!active) return
+        micVadActive = false
+        val startup = micVadOwnership.begin()
         Thread({
             val engine = try {
                 val bytes = assets.open("silero_vad.onnx").use { it.readBytes() }
                 SileroVadEngine.create(bytes)
             } catch (error: Exception) {
-                runOnUiThread { noteVadFallback("Silero VAD unavailable (${error.message}); using recognizer bounds.") }
+                runOnUiThread {
+                    startup.deliver {
+                        noteVadFallback("Silero VAD unavailable (${error.message}); using recognizer bounds.")
+                    }
+                }
+                return@Thread
+            }
+            if (!startup.isCurrent) {
+                engine.close()
                 return@Thread
             }
             val tap = MicVadTap(
                 engine = engine,
-                onEdge = { edge -> runOnUiThread { driver.onSpeechEdge(edge) } },
-                onError = { message -> runOnUiThread { noteVadFallback(message) } },
+                onEdge = { edge -> runOnUiThread { startup.deliver { driver.onSpeechEdge(edge) } } },
+                onError = { message -> runOnUiThread { startup.deliver { noteVadFallback(message) } } },
             )
-            tap.onStarted = { runOnUiThread { noteVadSource("VAD: Silero on-device") } }
+            tap.onStarted = {
+                runOnUiThread { startup.deliver { noteVadSource("VAD: Silero on-device") } }
+            }
             if (!tap.start()) {
                 engine.close()
                 return@Thread
             }
             runOnUiThread {
-                // The session may have stopped while the tap started.
-                if (!active) {
-                    tap.stop()
-                    engine.close()
-                    return@runOnUiThread
+                if (startup.handoff {
+                    try {
+                        tap.stop()
+                    } finally {
+                        engine.close()
+                    }
+                }) {
+                    micVadActive = true
                 }
-                micVadEngine = engine
-                micVadTap = tap
-                micVadActive = true
             }
         }, "v2s-mic-vad-start").start()
     }
 
     private fun stopMicVad() {
         micVadActive = false
-        micVadTap?.stop()
-        micVadTap = null
-        micVadEngine?.close()
-        micVadEngine = null
+        micVadOwnership.stop()
     }
 
     private fun noteVadSource(message: String) {
@@ -851,5 +859,42 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
 
     companion object {
         private const val MICROPHONE_PERMISSION_REQUEST = 41
+    }
+}
+
+/** The UI thread owns the tap; the loader may read its token before opening the mic. */
+internal class MicVadOwnership(private val isActive: () -> Boolean) {
+    @Volatile
+    private var current: Startup? = null
+    private var disposeTap: (() -> Unit)? = null
+
+    fun begin(): Startup {
+        stop()
+        return Startup().also { current = it }
+    }
+
+    fun stop() {
+        current = null
+        val dispose = disposeTap
+        disposeTap = null
+        dispose?.invoke()
+    }
+
+    /** Each startup is its own generation token and hands off at most once. */
+    inner class Startup {
+        val isCurrent: Boolean get() = current === this
+
+        fun handoff(dispose: () -> Unit): Boolean {
+            if (!isCurrent || !isActive()) {
+                dispose()
+                return false
+            }
+            disposeTap = dispose
+            return true
+        }
+
+        fun deliver(callback: () -> Unit) {
+            if (isCurrent && isActive()) callback()
+        }
     }
 }
