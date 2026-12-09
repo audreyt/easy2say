@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.system.Os
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -120,6 +121,8 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The full ONNX Runtime opt-out must be set before this activity starts any ONNX work.
+        Os.setenv("ORT_DISABLE_TELEMETRY", "1", true)
         setContentView(buildSurface())
         speech = SpeechSpikeController(this, this)
         translation = SystemTranslationController(this, this)

@@ -1,4 +1,6 @@
 import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
 
 plugins {
     id("com.android.application")
@@ -65,4 +67,72 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
     testImplementation("junit:junit:4.13.2")
+}
+
+abstract class VerifyManifestFootprint : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mergedManifest: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val file = mergedManifest.get().asFile
+        val manifest = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }.newDocumentBuilder().parse(file)
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val networkPermissions = setOf(
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
+        )
+        val componentTags = setOf(
+            "application", "activity", "activity-alias", "service", "receiver", "provider", "instrumentation",
+        )
+        val elements = manifest.getElementsByTagName("*")
+        val violations = buildList {
+            for (i in 0 until elements.length) {
+                val element = elements.item(i) as Element
+                val tag = element.tagName
+                val name = element.getAttributeNS(androidNs, "name")
+                if ((tag == "uses-permission" || tag.startsWith("uses-permission-sdk-")) &&
+                    name in networkPermissions
+                ) {
+                    add("$tag $name")
+                }
+                if (tag in componentTags && name.startsWith("ai.onnxruntime.")) {
+                    add("$tag $name")
+                }
+                if (tag == "activity-alias") {
+                    val target = element.getAttributeNS(androidNs, "targetActivity")
+                    if (target.startsWith("ai.onnxruntime.")) add("$tag $name targets $target")
+                }
+            }
+        }
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "Forbidden entries in merged manifest $file:\n${violations.joinToString("\n")}",
+            )
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val variantName = variant.name
+        val suffix = variantName.replaceFirstChar { it.uppercaseChar() }
+        val processManifest = "process${suffix}Manifest"
+        val verifyFootprint = tasks.register<VerifyManifestFootprint>("verify${suffix}ManifestFootprint") {
+            group = "verification"
+            description = "Reject network permissions and ONNX Runtime components in the $variantName manifest."
+            // AGP's public MERGED_MANIFEST artifact is the earlier process<Variant>MainManifest output.
+            dependsOn(processManifest)
+            mergedManifest.set(layout.buildDirectory.file(
+                "intermediates/merged_manifests/$variantName/$processManifest/AndroidManifest.xml",
+            ))
+        }
+        tasks.matching { it.name == "assemble$suffix" }.configureEach {
+            dependsOn(verifyFootprint)
+        }
+    }
 }

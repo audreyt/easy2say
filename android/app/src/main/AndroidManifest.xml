@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="true" />
@@ -13,6 +16,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.V2SAndroidSpike"
         android:usesCleartextTraffic="false">
+        <provider android:name="ai.onnxruntime.TelemetryInitializer" tools:node="remove" />
         <activity
             android:name="org.audreyt.v2s.android.app.Easy2SayActivity"
             android:exported="true"
