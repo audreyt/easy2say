@@ -11,6 +11,8 @@ class LanguageIdentityTest {
         assertEquals("zh-Hant", LanguageIdentity.canonicalLanguageID("zh-TW"))
         assertEquals("zh-Hant", LanguageIdentity.canonicalLanguageID("zh_Hant"))
         assertEquals("zh-Hant", LanguageIdentity.canonicalLanguageID("zh-HK"))
+        assertEquals("zh-Hant", LanguageIdentity.canonicalLanguageID("cmn-Hant-TW"))
+        assertEquals("zh-Hans", LanguageIdentity.canonicalLanguageID("cmn-Hans-CN"))
         assertEquals("zh-Hans", LanguageIdentity.canonicalLanguageID("zh-CN"))
         assertEquals("zh-Hans", LanguageIdentity.canonicalLanguageID("zh-Hans"))
         // Bare zh defaults to Traditional.

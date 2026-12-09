@@ -51,6 +51,20 @@ object LanguagePairRouter {
 
     fun baseLanguage(languageTag: String): String? = canonical(languageTag)?.language
 
+    /** Uses the service's actual installed tags in recognizer intents, retaining unresolved tags. */
+    fun withInstalledLanguageTags(config: SpikeConfig, installed: Collection<String>): SpikeConfig {
+        fun resolve(requestedTag: String): String {
+            val requested = canonical(requestedTag)
+            return installed.firstOrNull { canonical(it) == requested }
+                ?: installed.firstOrNull { covers(requestedTag, listOf(it)) }
+                ?: requestedTag
+        }
+        return config.copy(
+            primaryLanguageTag = resolve(config.primaryLanguageTag),
+            secondaryLanguageTag = config.secondaryLanguageTag?.let(::resolve),
+        )
+    }
+
     fun displayTag(languageTag: String?): String = canonical(languageTag)?.displayTag ?: "unknown"
 
     private fun canonical(languageTag: String?): CanonicalLanguage? {
@@ -58,7 +72,10 @@ object LanguagePairRouter {
         if (trimmed.isEmpty()) return null
 
         val locale = Locale.forLanguageTag(trimmed)
-        val language = locale.language.lowercase(Locale.ROOT)
+        val language = locale.language.lowercase(Locale.ROOT).let { language ->
+            // Android speech/translation services use ISO 639-2 cmn for Mandarin.
+            if (language == "cmn") "zh" else language
+        }
         if (language.isEmpty() || language == "und") return null
 
         val region = locale.country.uppercase(Locale.ROOT).ifEmpty { null }

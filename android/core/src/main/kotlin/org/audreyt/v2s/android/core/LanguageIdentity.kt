@@ -11,7 +11,7 @@ object LanguageIdentity {
         val parts = trimmed.replace('_', '-').split('-')
         val language = parts.firstOrNull()?.lowercase() ?: return trimmed
 
-        if (language == "zh" || language == "zho") {
+        if (language == "zh" || language == "zho" || language == "cmn") {
             val rest = parts.drop(1).map { it.lowercase() }
             if (rest.any { it == "hant" || it == "tw" || it == "hk" || it == "mo" }) {
                 return "zh-Hant"
