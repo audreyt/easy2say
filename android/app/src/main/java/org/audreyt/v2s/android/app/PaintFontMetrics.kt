@@ -5,12 +5,12 @@ import android.graphics.Typeface
 import org.audreyt.v2s.android.core.CaptionFontMetrics
 import org.audreyt.v2s.android.core.CharRange
 import org.audreyt.v2s.android.core.GraphemeString
+import org.audreyt.v2s.android.core.kinsokuBreakEnd
 
 /**
- * [CaptionFontMetrics] over an Android [Paint]: the longest grapheme prefix
- * fitting `width`, snapped to cluster boundaries. Ranges partition the text,
- * so joined lines equal the source — the same contract CoreText upholds on
- * Apple platforms.
+ * [CaptionFontMetrics] over an Android [Paint]: measure the longest grapheme
+ * prefix fitting `width`, then backtrack for kinsoku. Ranges partition the text,
+ * so joined lines equal the source — as on Apple platforms.
  */
 class PaintFontMetrics(
     private val paint: Paint,
@@ -46,8 +46,8 @@ class PaintFontMetrics(
         val ranges = ArrayList<CharRange>()
         var start = 0
         while (start < chars.size) {
-            // Binary-search the longest fitting prefix; at least one cluster
-            // always fits so the loop always advances.
+            // Binary-search the longest fitting prefix; advance by at least
+            // one cluster even when it is wider than the available width.
             var low = start + 1
             var high = chars.size
             var best = start + 1
@@ -61,8 +61,9 @@ class PaintFontMetrics(
                     high = mid - 1
                 }
             }
-            ranges.add(CharRange(start, best))
-            start = best
+            val end = kinsokuBreakEnd(chars, start, best)
+            ranges.add(CharRange(start, end))
+            start = end
         }
         return ranges
     }
