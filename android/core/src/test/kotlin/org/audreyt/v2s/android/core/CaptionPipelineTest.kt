@@ -124,6 +124,32 @@ class CaptionPipelineTest {
     }
 
     @Test
+    fun freshStartCannotRepublishThePreviousTranscriptOrItsTranslation() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        try {
+            val pipeline = CaptionPipeline(scope, translate = {
+                delay(100)
+                "translated ${it.text}"
+            })
+            pipeline.handle(CaptionInput.SessionStarted(config()))
+            pipeline.handle(CaptionInput.Result(1, event("old words").copy(isFinal = true)))
+            pipeline.handle(CaptionInput.SessionStopped(1))
+            scope.runCurrent()
+            assertEquals("old words", pipeline.document.rows.single().text)
+            pipeline.handle(CaptionInput.Reset)
+            pipeline.handle(CaptionInput.SessionStarted(config().copy(sessionID = 2)))
+            val fresh = event("new words").copy(lane = CaptionLaneID(2, "en"), isFinal = true)
+            pipeline.handle(CaptionInput.Result(2, fresh))
+            scope.advanceTimeBy(200)
+            val row = pipeline.document.rows.single()
+            assertEquals("new words", row.text)
+            assertEquals("translated new words", row.translation)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun resetPublishesImmediately() = runTest {
         val scope = TestScope(StandardTestDispatcher(testScheduler))
         try {

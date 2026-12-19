@@ -28,6 +28,7 @@ import java.util.Locale
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import org.audreyt.v2s.android.core.CaptionDocument
+import org.audreyt.v2s.android.core.CaptionInput
 import org.audreyt.v2s.android.core.CaptionPane
 import org.audreyt.v2s.android.core.CaptionPaneProjection
 import org.audreyt.v2s.android.core.CaptionPipeline
@@ -296,9 +297,9 @@ class Easy2SayActivity : Activity(), SpeechSpikeEvents, SystemTranslationEvents 
     }
 
     private fun beginSession(config: SpikeConfig) {
-        lastDocument = CaptionDocument(emptyList(), 0)
-        transcriptView.text = ""
-        renderHalvesPlaceholder()
+        // A user START opens a new transcript. Internal recognizer retries
+        // never pass through here and must retain the current document.
+        pipeline.handle(CaptionInput.Reset)
         if (isTaigiConfig(config)) {
             beginTaigiSession(config.secondaryLanguageTag ?: "en-US")
             return
