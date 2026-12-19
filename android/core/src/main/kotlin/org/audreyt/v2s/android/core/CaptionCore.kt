@@ -66,7 +66,7 @@ class CaptionCore(
         var textChangedWallMs: Double = 0.0
         var lastDraftText: String = ""
         var lastDraftWallMs: Double? = null
-        var draftInFlight: Boolean = false
+        var draftRequestID: Int? = null
         var lastArrivedTranslation: String = ""
     }
 
@@ -99,6 +99,7 @@ class CaptionCore(
             }
             is CaptionInput.Result -> {
                 val session = sessions[input.sessionID] ?: return postlude(nowMs)
+                if (session.stopped) return postlude(nowMs)
                 val language = LanguageIdentity.canonicalLanguageID(input.event.lane.languageID)
                 if (LanguageIdentity.areEquivalent(language, session.config.primaryLanguageID)) {
                     session.primary.apply(input.event)
@@ -109,7 +110,23 @@ class CaptionCore(
                 } else {
                     return postlude(nowMs)
                 }
+                val secondary = session.secondary
+                // Android orders utterances with a shared cursor. A secondary
+                // final can still supply an English span in a live primary turn.
+                // Once the primary settles (or English spoke alone), neither
+                // lane's material belongs to the next utterance.
+                val commitTurn = secondary != null && input.event.isFinal &&
+                    (session.primary.finals.isNotEmpty() || session.primary.text.isEmpty())
+                if (commitTurn) secondary?.discardVolatile()
                 recompose(input.sessionID, nowMs)
+                if (commitTurn) {
+                    session.composedBase = session.rows.lastOrNull()?.id?.ordinal?.plus(1)
+                        ?: session.displayFloor
+                    session.primary.dropLeadingFinals(session.primary.finals.size)
+                    secondary?.dropLeadingFinals(secondary.finals.size)
+                    session.pendingOffsetAudioMs = null
+                    session.pendingOffsetWallMs = null
+                }
             }
             is CaptionInput.Vad -> {
                 val session = sessions[input.sessionID]
@@ -178,10 +195,21 @@ class CaptionCore(
         )
         val rows = ArrayList<CaptionRow>()
         val runtimes = mutableMapOf<Int, RowRuntime>()
+        // Keep the committed prefix addressable for delayed translations.
+        // Only the live tail is recomposed; rebuildDocument caps both.
+        if (session.secondary != null) {
+            for (row in session.rows) {
+                if (row.id.ordinal >= session.composedBase) break
+                rows.add(row)
+                runtimes[row.id.ordinal] = session.runtimes.getValue(row.id.ordinal)
+            }
+        }
         for (row in composed) {
             val absoluteOrdinal = session.composedBase + row.ordinal
             if (absoluteOrdinal < session.displayFloor) continue
-            val runtime = session.runtimes[absoluteOrdinal] ?: RowRuntime()
+            val existing = session.rows.firstOrNull { it.id.ordinal == absoluteOrdinal }
+                ?.takeIf { it.languageID == row.languageID }
+            val runtime = existing?.let { session.runtimes[absoluteOrdinal] } ?: RowRuntime()
             if (runtime.text != row.text) {
                 runtime.textChangedWallMs = nowMs
             }
@@ -190,9 +218,7 @@ class CaptionCore(
             runtime.lastArrivalMs = row.lastArrivalMs
             runtime.primaryCharStart = row.primaryRange.start
             runtime.primaryCharEnd = row.primaryRange.end
-            val existingIndex = session.rows.indexOfFirst { it.id.ordinal == absoluteOrdinal }
-            if (existingIndex >= 0) {
-                val existing = session.rows[existingIndex]
+            if (existing != null) {
                 rows.add(
                     existing.copy(
                         languageID = row.languageID,
@@ -243,6 +269,12 @@ class CaptionCore(
 
     private fun completeTranslation(requestID: Int, text: String?, nowMs: Double) {
         val record = requests.remove(requestID) ?: return
+        val session = sessions[record.rowID.sessionID]
+        val current = session?.rows?.firstOrNull { it.id == record.rowID }
+        val runtime = session?.runtimes?.get(record.rowID.ordinal)
+        if (record.isDraft && runtime?.draftRequestID == requestID) {
+            runtime.draftRequestID = null
+        }
         if (text != null) {
             // Only final translations enter the cache; drafts populate the
             // row's lastArrivedTranslation (a final for the same text is still
@@ -250,15 +282,13 @@ class CaptionCore(
             if (!record.isDraft) {
                 cacheInsert(record.key, text)
             }
-            // Stale completions for a dropped row are ignored for display.
-            val runtime = sessions[record.rowID.sessionID]?.runtimes?.get(record.rowID.ordinal)
-            if (runtime != null) {
+            // A provisional ordinal may have switched languages or text.
+            if (runtime != null && current?.languageID == record.key.from &&
+                current.text == record.key.text && current.targetLanguageID == record.key.to
+            ) {
                 runtime.lastArrivedTranslation = text
-                if (record.isDraft) runtime.draftInFlight = false
             }
-        } else if (record.isDraft) {
-            sessions[record.rowID.sessionID]?.runtimes?.get(record.rowID.ordinal)?.draftInFlight = false
-        } else {
+        } else if (!record.isDraft) {
             finalFailedAt[record.key] = nowMs
         }
     }
@@ -348,16 +378,17 @@ class CaptionCore(
                         }
                     } else if (session.config.timing.showsDraftTranslations &&
                         row.text != runtime.lastDraftText &&
-                        !runtime.draftInFlight
+                        runtime.draftRequestID == null
                     ) {
                         val lastDraft = runtime.lastDraftWallMs
                         if (lastDraft != null && nowMs - lastDraft < session.config.timing.draftSpacingMs) {
                             schedule(lastDraft + session.config.timing.draftSpacingMs)
                         } else if (runtime.lastDraftWallMs != null || hasDraftableContent(row.text)) {
-                            effects.add(emitTranslation(row, key, isDraft = true))
+                            val effect = emitTranslation(row, key, isDraft = true)
+                            effects.add(effect)
                             runtime.lastDraftText = row.text
                             runtime.lastDraftWallMs = nowMs
-                            runtime.draftInFlight = true
+                            runtime.draftRequestID = effect.request.id
                         }
                     }
                 }
@@ -365,7 +396,7 @@ class CaptionCore(
                 session.rows[index] = row
                 session.runtimes[row.id.ordinal] = runtime
             }
-            freezeEligibleRows(session)
+            if (session.secondary == null) freezeEligibleRows(session)
         }
         wake = nextWake
         return effects
@@ -427,17 +458,7 @@ class CaptionCore(
         session.frozenRows.addAll(frozen)
         // Composed index 0 now maps past the last frozen row's ordinal.
         session.composedBase = (frozen.lastOrNull()?.id?.ordinal ?: (session.composedBase - 1)) + 1
-        val lastDroppedEnd = session.primary.finals[freezeFinals - 1].rangeEndMs
         session.primary.dropLeadingFinals(freezeFinals)
-        // Dual lane: drop secondary finals safely past the freeze horizon
-        // (windows look back 1500 ms).
-        val secondary = session.secondary
-        if (secondary != null) {
-            val dropCount = secondary.finals
-                .takeWhile { it.rangeEndMs <= lastDroppedEnd - 1_500 }
-                .size
-            secondary.dropLeadingFinals(dropCount)
-        }
     }
 
     private fun needsTranslation(row: CaptionRow, config: CaptionSessionConfig): Boolean =
@@ -468,7 +489,7 @@ class CaptionCore(
         return cjk >= 2 || completeWord
     }
 
-    private fun emitTranslation(row: CaptionRow, key: TranslationKey, isDraft: Boolean): CaptionEffect {
+    private fun emitTranslation(row: CaptionRow, key: TranslationKey, isDraft: Boolean): CaptionEffect.Translate {
         val request = CaptionTranslationRequest(
             id = nextRequestID,
             rowID = row.id,

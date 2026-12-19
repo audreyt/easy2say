@@ -389,28 +389,20 @@ object CaptionComposer {
 
         // Exclusive, greedy, in-order assignment of English islands.
         val islands = englishIslands(secondary)
-        if (unitFirstArrival.isEmpty()) {
-            val standalone = rowsFrom(
-                material,
-                CharRange(0, material.characters.size),
-                config.primaryLanguageID,
-                isFinalGate = true,
-                extraBoundaries = material.finalEnds,
-            ).toMutableList()
+        // Only a turn without primary speech can stand alone. When the
+        // primary is Han, a competing English hypothesis is not a new row.
+        if (material.isEmpty) {
             val english = englishMaterial(
                 islands,
                 includeVolatile = secondary.volatileRangeStartMs != null,
                 secondary = secondary,
             )
-            if (!english.isEmpty) {
-                standalone += rowsFrom(
-                    english,
-                    CharRange(0, english.characters.size),
-                    config.secondaryLanguageID,
-                    isFinalGate = true,
-                ).map { it.copy(primaryRange = CharRange(0, 0)) }
-            }
-            return standalone.sortedBy { it.lastArrivalMs }
+            return rowsFrom(
+                english,
+                CharRange(0, english.characters.size),
+                config.secondaryLanguageID,
+                isFinalGate = true,
+            )
         }
         val assigned: MutableList<MutableList<SecondaryIsland>> =
             MutableList(unitFirstArrival.size) { mutableListOf() }

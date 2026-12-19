@@ -72,6 +72,13 @@ class CaptionLaneState {
         stampArrivals(event.audioFedMs)
     }
 
+    fun discardVolatile() {
+        if (volatileRangeStartMs == null) return
+        volatileText = ""
+        volatileRangeStartMs = null
+        stampArrivals(0)
+    }
+
     /** Mean of the non-null run confidences of one final, null when unannotated. */
     fun meanConfidenceOfFinal(index: Int): Double? {
         var total = 0.0
