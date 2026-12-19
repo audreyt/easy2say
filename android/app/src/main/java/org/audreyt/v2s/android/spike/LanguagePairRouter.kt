@@ -51,17 +51,19 @@ object LanguagePairRouter {
 
     fun baseLanguage(languageTag: String): String? = canonical(languageTag)?.language
 
-    /** Uses the service's actual installed tags in recognizer intents, retaining unresolved tags. */
+    /** Prefer the exact locale, then a compatible model of the same script. */
+    fun modelTag(requestedTag: String, available: Collection<String>): String {
+        val requested = canonical(requestedTag) ?: return requestedTag
+        return available.firstOrNull { it == requestedTag }
+            ?: available.firstOrNull { canonical(it) == requested }
+            ?: available.firstOrNull { covers(requestedTag, listOf(it)) }
+            ?: requestedTag
+    }
+
     fun withInstalledLanguageTags(config: SpikeConfig, installed: Collection<String>): SpikeConfig {
-        fun resolve(requestedTag: String): String {
-            val requested = canonical(requestedTag)
-            return installed.firstOrNull { canonical(it) == requested }
-                ?: installed.firstOrNull { covers(requestedTag, listOf(it)) }
-                ?: requestedTag
-        }
         return config.copy(
-            primaryLanguageTag = resolve(config.primaryLanguageTag),
-            secondaryLanguageTag = config.secondaryLanguageTag?.let(::resolve),
+            primaryLanguageTag = modelTag(config.primaryLanguageTag, installed),
+            secondaryLanguageTag = config.secondaryLanguageTag?.let { modelTag(it, installed) },
         )
     }
 
@@ -73,7 +75,7 @@ object LanguagePairRouter {
 
         val locale = Locale.forLanguageTag(trimmed)
         val language = locale.language.lowercase(Locale.ROOT).let { language ->
-            // Android speech/translation services use ISO 639-2 cmn for Mandarin.
+            // Some Android speech services use the Mandarin tag cmn.
             if (language == "cmn") "zh" else language
         }
         if (language.isEmpty() || language == "und") return null

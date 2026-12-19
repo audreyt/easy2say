@@ -63,6 +63,14 @@ class LanguagePairRouterTest {
     }
 
     @Test
+    fun downloadChoosesReportedTagWithoutCrossingScriptsOrLosingExactMatch() {
+        val available = listOf("cmn-Hans-CN", "cmn-Hant-HK", "cmn-Hant-TW")
+        assertEquals("cmn-Hant-TW", LanguagePairRouter.modelTag("zh-TW", available))
+        assertEquals("zh-TW", LanguagePairRouter.modelTag("zh-TW", available + "zh-TW"))
+        assertEquals("zh-TW", LanguagePairRouter.modelTag("zh-TW", listOf("cmn-Hans-CN")))
+    }
+
+    @Test
     fun refusesAmbiguousSameLanguageRegionalPair() {
         assertEquals(
             ConversationLane.UNKNOWN,

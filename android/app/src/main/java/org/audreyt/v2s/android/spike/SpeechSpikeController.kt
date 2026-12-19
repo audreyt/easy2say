@@ -211,7 +211,7 @@ class SpeechSpikeController(
             return
         }
 
-        downloadLanguages(token, missing, index = 0)
+        downloadLanguages(token, missing.map { LanguagePairRouter.modelTag(it, downloadable) }, index = 0)
     }
 
     private fun downloadLanguages(token: Int, missing: List<String>, index: Int) {
