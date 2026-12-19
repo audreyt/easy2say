@@ -120,8 +120,12 @@ final class AppModel: ObservableObject {
 
     /// Pane configuration from the current display settings.
     var captionPaneConfig: CaptionPaneConfig {
-        CaptionPaneConfig(
-            originalLanguageID: translationSourceLanguageID(for: inputLanguageID),
+        // Match the recognizer's per-source input. Multiple sources share
+        // one pair of panes, so keep the global language as their anchor.
+        let sources = activeSources.isEmpty ? selectedSources : activeSources
+        let input = sources.count == 1 ? languageID(for: sources[0]) : inputLanguageID
+        return CaptionPaneConfig(
+            originalLanguageID: translationSourceLanguageID(for: input),
             showsOriginal: showsOriginalSubtitle,
             showsTranslated: showsTranslatedSubtitle
         )
