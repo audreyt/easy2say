@@ -1,5 +1,6 @@
 package org.audreyt.v2s.android.app
 
+import org.audreyt.v2s.android.core.CaptionCore
 import org.audreyt.v2s.android.core.CaptionInput
 import org.audreyt.v2s.android.core.VADEdge
 import org.audreyt.v2s.android.spike.ConversationLane
@@ -170,6 +171,81 @@ class EngineSessionDriverTest {
         assertEquals("en", results[1].lane.languageID)
         assertEquals("en", results[2].lane.languageID)
         assertTrue(results[2].isFinal)
+    }
+
+    @Test
+    fun dualFinalsBelongToOneTurnInEitherOrder() {
+        for (primaryFirst in listOf(false, true)) {
+            var clock = 1000L
+            val core = CaptionCore()
+            val driver = EngineSessionDriver({ core.apply(it, clock.toDouble()) }, { clock })
+            driver.startDualCaption("zh-TW", "en-US", "en-US")
+            driver.onPartial(spoken("Good morning"))
+            driver.onSecondaryPartial("Good morning", 0.9f)
+            clock += 500
+            if (primaryFirst) driver.onFinal(spoken("Good morning."))
+            clock += 100
+            driver.onSecondaryFinal("Good morning.", 0.9f)
+            if (!primaryFirst) driver.onFinal(spoken("Good morning."))
+            assertEquals(listOf("Good morning."), core.document.rows.map { it.text })
+            clock += 500
+            // A real repeat in a fresh turn must not be deduplicated by text.
+            driver.onSecondaryFinal("Good morning.", 0.9f)
+            driver.stop()
+            assertEquals(listOf("Good morning.", "Good morning."), core.document.rows.map { it.text })
+            println("primaryFirst=$primaryFirst ${core.document.rows}")
+        }
+    }
+
+    @Test
+    fun secondaryNoiseCannotCreateMandarinEcho() {
+        val core = CaptionCore()
+        val driver = EngineSessionDriver({ core.apply(it, 100.0) }, { 100L })
+        driver.startDualCaption("zh-TW", "en-US", "en-US")
+        driver.onSecondaryPartial("noise", 0.1f)
+        assertTrue(core.document.rows.isEmpty())
+        driver.onPartial(spoken("早安"))
+        driver.onSecondaryPartial("tsao an", null)
+        driver.onFinal(spoken("早安。"))
+        driver.onSecondaryFinal("So on.", 0.9f)
+        assertEquals(listOf("早安。"), core.document.rows.map { it.text })
+    }
+
+    @Test
+    fun interruptedSecondaryCannotLeakIntoFallbackOrRestart() {
+        val core = CaptionCore()
+        var clock = 0L
+        val driver = EngineSessionDriver({ core.apply(it, clock.toDouble()) }, { clock })
+        driver.startDualCaption("zh-TW", "en-US", "en-US")
+        driver.onSecondaryPartial("not settled", 0.9f)
+        assertEquals("not settled", core.document.rows.single().text)
+        driver.disableSecondary()
+        driver.onSecondaryFinal("too late", 0.9f)
+        assertTrue(core.document.rows.isEmpty())
+        driver.onFinal(spoken("繼續。"))
+        driver.stop()
+        driver.onSecondaryFinal("after stop", 0.9f)
+        clock += 1000
+        driver.startDualCaption("zh-TW", "en-US", "en-US")
+        driver.onSecondaryFinal("New session.", 0.9f)
+        assertEquals(listOf("繼續。", "New session."), core.document.rows.map { it.text })
+        assertEquals(2, core.document.rows.map { it.id.sessionID }.distinct().size)
+    }
+
+    @Test
+    fun primaryOnsetWaitsForTextOrMissBeforeCommittingSecondary() {
+        for (miss in listOf(false, true)) {
+            val core = CaptionCore()
+            val driver = EngineSessionDriver({ core.apply(it, 100.0) }, { 100L })
+            driver.startDualCaption("zh-TW", "en-US", "en-US")
+            driver.onSpeechEdge(VADEdge.ONSET)
+            driver.onSecondaryOnset()
+            driver.onSecondaryFinal("Good morning.", 0.9f)
+            assertTrue(core.document.rows.isEmpty())
+            if (miss) driver.abandonPrimary() else driver.onFinal(spoken("早安。"))
+            assertEquals(if (miss) "Good morning." else "早安。", core.document.rows.single().text)
+            assertTrue(core.document.rows.single().isSealed)
+        }
     }
 
     @Test

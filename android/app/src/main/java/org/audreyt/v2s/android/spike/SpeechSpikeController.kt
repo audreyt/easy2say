@@ -65,6 +65,7 @@ interface SpeechSpikeEvents {
     /** Terminal failure (no more restarts); default ignores it. */
     fun onRecognitionFailed(message: String) = Unit
     fun onRecognitionBusy() = Unit
+    fun onSegmentAbandoned() = Unit
 }
 
 /**
@@ -313,6 +314,7 @@ class SpeechSpikeController(
         override fun onError(error: Int) {
             if (!isCurrent(token)) return
             listening = false
+            events.onSegmentAbandoned()
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
@@ -409,7 +411,7 @@ class SpeechSpikeController(
     }
 
     private fun commitResult(results: Bundle) {
-        val result = resultFrom(results) ?: return
+        val result = resultFrom(results) ?: return events.onSegmentAbandoned()
         events.onFinal(result)
     }
 

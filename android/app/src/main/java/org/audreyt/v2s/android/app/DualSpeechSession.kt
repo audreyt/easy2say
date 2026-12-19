@@ -38,6 +38,7 @@ class DualSpeechSession(
     private val supervisor: DualLaneSupervisor = DualLaneSupervisor(object : DualLaneSupervisor.Listener {
         override fun onDualReady() = supervisorListener.onDualReady()
         override fun onSingleFallback(reason: String) {
+            driver.disableSecondary()
             secondary.stop()
             supervisorListener.onSingleFallback(reason)
         }
@@ -48,6 +49,11 @@ class DualSpeechSession(
             supervisor.onPrimaryReady()
         }
         override fun onRecognitionBusy() = supervisor.onPrimaryBusy()
+        override fun onSegmentAbandoned() = driver.abandonPrimary()
+        override fun onRecognitionFailed(message: String) {
+            driver.stop()
+            primaryEvents.onRecognitionFailed(message)
+        }
     })
     private val secondary: SpeechSpikeController = SpeechSpikeController(context, object : SpeechSpikeEvents {
         override fun onStatus(message: String, active: Boolean) = Unit
@@ -59,7 +65,11 @@ class DualSpeechSession(
             driver.onSecondaryFinal(result.text, result.confidence)
         }
         override fun onLanguageDetection(detection: LanguageDetection) = Unit
-        override fun onSpeechEdge(edge: VADEdge) = Unit
+        override fun onSpeechEdge(edge: VADEdge) {
+            if (edge == VADEdge.ONSET) driver.onSecondaryOnset()
+        }
+        override fun onSegmentAbandoned() = driver.abandonSecondary()
+        override fun onRecognitionBusy() = supervisor.onSecondaryBusy()
         override fun onRecognitionReady() = supervisor.onSecondaryReady()
         override fun onRecognitionFailed(message: String) = supervisor.onSecondaryFailed(message)
     })
@@ -71,7 +81,10 @@ class DualSpeechSession(
     fun start() {
         driver.startDualCaption(primaryTag, secondaryTag, targetLanguageID = secondaryTag)
         primary.start(SpikeConfig(SpikeMode.CAPTION, primaryTag, null))
+        // Primary startup can synchronously fail and close this session.
+        if (!driver.isStarted) return
         secondary.start(SpikeConfig(SpikeMode.CAPTION, secondaryTag, null))
+        if (state != DualLaneSupervisor.State.PROBING) return
         val timeout = Runnable {
             watchdog = null
             supervisor.onSecondaryTimeout()
@@ -80,16 +93,11 @@ class DualSpeechSession(
         handler.postDelayed(timeout, watchdogMillis)
     }
 
-    fun stop() {
+    fun close() {
         watchdog?.let(handler::removeCallbacks)
         watchdog = null
-        primary.stop()
-        secondary.stop()
-    }
-
-    fun close() {
-        stop()
         primary.close()
         secondary.close()
+        driver.stop()
     }
 }

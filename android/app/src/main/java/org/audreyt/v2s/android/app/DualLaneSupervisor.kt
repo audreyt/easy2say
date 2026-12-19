@@ -47,6 +47,11 @@ class DualLaneSupervisor(private val listener: Listener) {
         }
     }
 
+    /** Initial contention is common during probing; a lost live lane must not stay advertised. */
+    fun onSecondaryBusy() {
+        if (state == State.DUAL) onSecondaryFailed("recognizer busy")
+    }
+
     /** Watchdog: secondary never started listening (probing only). */
     fun onSecondaryTimeout() {
         if (state == State.PROBING) fallback("English lane did not start; single-lane captions.")

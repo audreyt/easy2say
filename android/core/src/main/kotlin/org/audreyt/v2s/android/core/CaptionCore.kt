@@ -52,6 +52,7 @@ class CaptionCore(
         var pendingOffsetAudioMs: Int? = null
         var pendingOffsetWallMs: Double? = null
         var stopped: Boolean = false
+        var primarySpeaking = false
     }
 
     /** Mutable per-row bookkeeping that must not affect `document` equality. */
@@ -103,30 +104,29 @@ class CaptionCore(
                 val language = LanguageIdentity.canonicalLanguageID(input.event.lane.languageID)
                 if (LanguageIdentity.areEquivalent(language, session.config.primaryLanguageID)) {
                     session.primary.apply(input.event)
+                    if (input.event.isFinal) session.primarySpeaking = false
                 } else if (session.secondary != null &&
                     LanguageIdentity.areEquivalent(language, session.config.secondaryLanguageID)
                 ) {
                     session.secondary.apply(input.event)
+                    // An onset can precede the first Mandarin hypothesis.
+                    if (session.primarySpeaking && session.primary.text.isEmpty()) return postlude(nowMs)
                 } else {
                     return postlude(nowMs)
                 }
-                val secondary = session.secondary
-                // Android orders utterances with a shared cursor. A secondary
-                // final can still supply an English span in a live primary turn.
-                // Once the primary settles (or English spoke alone), neither
-                // lane's material belongs to the next utterance.
-                val commitTurn = secondary != null && input.event.isFinal &&
-                    (session.primary.finals.isNotEmpty() || session.primary.text.isEmpty())
-                if (commitTurn) secondary?.discardVolatile()
-                recompose(input.sessionID, nowMs)
-                if (commitTurn) {
-                    session.composedBase = session.rows.lastOrNull()?.id?.ordinal?.plus(1)
-                        ?: session.displayFloor
-                    session.primary.dropLeadingFinals(session.primary.finals.size)
-                    secondary?.dropLeadingFinals(secondary.finals.size)
-                    session.pendingOffsetAudioMs = null
-                    session.pendingOffsetWallMs = null
+                composeTurn(session, nowMs)
+            }
+            is CaptionInput.LaneAbandoned -> {
+                val session = sessions[input.lane.sessionID] ?: return postlude(nowMs)
+                val secondary = session.secondary ?: return postlude(nowMs)
+                if (session.stopped) return postlude(nowMs)
+                if (LanguageIdentity.areEquivalent(input.lane.languageID, session.config.primaryLanguageID)) {
+                    session.primarySpeaking = false
+                    session.primary.discardVolatile()
+                } else if (LanguageIdentity.areEquivalent(input.lane.languageID, session.config.secondaryLanguageID)) {
+                    secondary.discardVolatile()
                 }
+                composeTurn(session, nowMs)
             }
             is CaptionInput.Vad -> {
                 val session = sessions[input.sessionID]
@@ -137,6 +137,7 @@ class CaptionCore(
                             session.pendingOffsetWallMs = nowMs
                         }
                         VADEdge.ONSET -> {
+                            session.primarySpeaking = true
                             session.pendingOffsetAudioMs = null
                             session.pendingOffsetWallMs = null
                         }
@@ -181,6 +182,22 @@ class CaptionCore(
     }
 
     // MARK: - Recomposition
+
+    // The Android driver orders turns with a shared cursor. A secondary
+    // final can supply an English span until the primary settles or misses.
+    private fun composeTurn(session: SessionState, nowMs: Double) {
+        val secondary = session.secondary
+        val commitTurn = secondary != null && (session.primary.finals.isNotEmpty() ||
+            (!session.primarySpeaking && session.primary.text.isEmpty() && secondary.finals.isNotEmpty()))
+        if (commitTurn) secondary?.discardVolatile()
+        recompose(session.config.sessionID, nowMs)
+        if (!commitTurn) return
+        session.composedBase = session.rows.lastOrNull()?.id?.ordinal?.plus(1) ?: session.displayFloor
+        session.primary.dropLeadingFinals(session.primary.finals.size)
+        secondary?.dropLeadingFinals(secondary.finals.size)
+        session.pendingOffsetAudioMs = null
+        session.pendingOffsetWallMs = null
+    }
 
     private fun recompose(sessionID: Int, nowMs: Double) {
         val session = sessions[sessionID] ?: return

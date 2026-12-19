@@ -17,8 +17,7 @@ import org.audreyt.v2s.android.spike.SpokenResult
  * Adapts Android `SpeechRecognizer` callbacks into engine [CaptionInput]s.
  *
  * Session mapping (mirrors the iOS drivers):
- * - Caption mode: one caption session. Dual-lane (zh→en) stays single-lane
- *   until a second on-device recognizer instance is validated on hardware.
+ * - Caption mode: one session, with an optional secondary English recognizer.
  * - Conversation mode: one caption session per side (Android *has* spoken
  *   language detection, so — unlike iOS — no dual transcribers are needed).
  *   Session A hears the primary language and targets the secondary; session B
@@ -43,6 +42,8 @@ class EngineSessionDriver(
     private var cursorMs = 0
     private var started = false
     private var dualActive = false
+    private enum class SecondaryTurn { IDLE, HEARING, ALREADY_COMMITTED }
+    private var secondaryTurn = SecondaryTurn.IDLE
 
     val isStarted: Boolean get() = started
 
@@ -149,6 +150,7 @@ class EngineSessionDriver(
         secondaryTag = secondary
         mode = SpikeMode.CAPTION
         dualActive = true
+        secondaryTurn = SecondaryTurn.IDLE
         sessionA = nextSessionID++
         sink(
             CaptionInput.SessionStarted(
@@ -167,14 +169,39 @@ class EngineSessionDriver(
         started = true
     }
 
+    fun onSecondaryOnset() {
+        if (started && dualActive) secondaryTurn = SecondaryTurn.HEARING
+    }
+
     fun onSecondaryPartial(text: String, confidence: Float?) {
         if (!started || !dualActive) return
+        if (secondaryTurn == SecondaryTurn.ALREADY_COMMITTED) return
+        secondaryTurn = SecondaryTurn.HEARING
+        if (confidence != null && confidence < 0.6f) return
         emitVolatile(sessionA, secondaryTag, text, confidence)
     }
 
     fun onSecondaryFinal(text: String, confidence: Float?) {
         if (!started || !dualActive) return
+        val consumed = secondaryTurn == SecondaryTurn.ALREADY_COMMITTED
+        secondaryTurn = SecondaryTurn.IDLE
+        if (consumed) return
         emitFinal(sessionA, secondaryTag, text, confidence)
+    }
+
+    fun abandonPrimary() {
+        if (started && dualActive) sink(CaptionInput.LaneAbandoned(CaptionLaneID(sessionA, primaryTag)))
+    }
+
+    fun abandonSecondary() {
+        if (!started || !dualActive) return
+        secondaryTurn = SecondaryTurn.IDLE
+        sink(CaptionInput.LaneAbandoned(CaptionLaneID(sessionA, secondaryTag)))
+    }
+
+    fun disableSecondary() {
+        abandonSecondary()
+        dualActive = false
     }
 
     /** Pane config whose original half always reads the primary language. */
@@ -210,6 +237,11 @@ class EngineSessionDriver(
 
     fun onFinal(result: SpokenResult) {
         val routed = route(result) ?: return
+        // Both recognizers can cover the same segment. Consume the pending
+        // secondary callback, never compare the words of successive turns.
+        if (dualActive && secondaryTurn == SecondaryTurn.HEARING) {
+            secondaryTurn = SecondaryTurn.ALREADY_COMMITTED
+        }
         emitFinal(routed.sessionID, routed.languageTag, result.text, result.confidence)
     }
 

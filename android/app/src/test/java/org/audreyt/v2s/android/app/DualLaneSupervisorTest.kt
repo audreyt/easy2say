@@ -102,6 +102,21 @@ class DualLaneSupervisorTest {
     }
 
     @Test
+    fun secondaryBusyRetriesOnlyWhileProbing() {
+        val listener = RecordingListener()
+        val supervisor = DualLaneSupervisor(listener)
+        supervisor.onPrimaryReady()
+        supervisor.onSecondaryBusy()
+        assertTrue(listener.fallbacks.isEmpty())
+        supervisor.onSecondaryReady()
+        supervisor.onSecondaryBusy()
+        supervisor.onSecondaryReady()
+        supervisor.onSecondaryTimeout()
+        assertEquals(DualLaneSupervisor.State.SINGLE, supervisor.state)
+        assertEquals(1, listener.fallbacks.size)
+    }
+
+    @Test
     fun startsProbingWithNoReason() {
         val supervisor = DualLaneSupervisor(RecordingListener())
         assertEquals(DualLaneSupervisor.State.PROBING, supervisor.state)

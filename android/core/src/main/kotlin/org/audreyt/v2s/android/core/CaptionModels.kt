@@ -24,6 +24,8 @@ data class CaptionSessionConfig(
 sealed interface CaptionInput {
     data class SessionStarted(val config: CaptionSessionConfig) : CaptionInput
     data class Result(val sessionID: Int, val event: AnalyzerResultEvent) : CaptionInput
+    /** A dual recognizer finished a segment without a usable final. */
+    data class LaneAbandoned(val lane: CaptionLaneID) : CaptionInput
     data class Vad(val sessionID: Int, val edge: VADEdge, val audioMs: Int) : CaptionInput
     data class TranslationCompleted(val requestID: Int, val text: String?) : CaptionInput
     data object Tick : CaptionInput
