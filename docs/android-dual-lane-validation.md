@@ -60,11 +60,11 @@ Device fingerprint `google/yogi/yogi:17/CD1A.260905.001.B1/16238327:user/release
   caused `com.google.android.as` to become `silenced:true`. System recognition
   now uses recognizer speech bounds without that second recorder; Silero stays
   inline in the single-owner Taigi path.
-- **English-only rows: FIXED at the composer, not replayed acoustically.**
+- **English-only rows: initial composer tests only, not replayed acoustically.**
   Secondary-only finals exposed the composer's missing no-primary-Latin path.
   Standalone final and volatile rows now have red/green unit coverage. The
   exact embedded `demo` span was not observed, and no final acoustic replay was
-  made because the owner explicitly requested no further sound.
+  made. The initial tests did not cover switching back to primary speech.
 - **Lifecycle: PASS after fixes.** HOME/relaunch retained the dual-ready state;
   three STOP/START cycles all re-engaged. STOP clears the lane suffix. When
   post-ready contention persisted, the app demoted to single-lane, stopped the
@@ -74,6 +74,32 @@ Device fingerprint `google/yogi/yogi:17/CD1A.260905.001.B1/16238327:user/release
 - **Still not exercised:** removing the English pack for the missing-secondary
   case, a phone call while dual, and a fresh final-build speech/row-duplication
   run. Those remain required for a broader claim, not silent PASSes.
+
+## Silent replay (2026-12-19, JVM, not a Pixel retest)
+
+Run from `android/`:
+
+```sh
+./gradlew :core:test --tests '*DualCaptionReplayTest' --tests '*CaptionPipelineTest'
+./gradlew :app:testDebugUnitTest --tests '*EngineSessionDriverTest' --tests '*DualLaneSupervisorTest' --tests '*LanguagePairRouterTest'
+```
+
+- `Good morning.` (secondary, 1 s), `你好。` (primary, 3 s), then
+  `Welcome back.` (primary, 4.5 or 15 s) previously replaced or lost a
+  finalized row. Both sequences now retain IDs 0–2 and their translations
+  even when translation requests finish out of order.
+- 401 repeated English finals leave 400 distinct rows. A live Mandarin
+  hypothesis suppresses competing English noise. The driver checks both
+  orders of overlapping finals, a genuine repeat, and a primary onset
+  followed by either a result or a miss.
+- Driver and supervisor replays cover contention, demotion, interrupted
+  secondary drafts and restart. Pipeline reset cancels old translations.
+  Model selection covers `cmn-Hant-TW` for recognition and download.
+
+These tests inject callbacks. They cannot establish how often a device
+reports speech onset, confidence or partial results, or whether a particular
+microphone service can sustain two recognizers. The hardware checks above
+remain necessary, including the unobserved embedded `demo` case.
 
 ## Emulator note
 

@@ -23,9 +23,15 @@ engine architecture as iOS: recognizer events → `CaptionCore` reducer →
 
 ## Session mapping
 
-- Caption mode: one caption session (primary → target). Dual-lane zh→en
-  stays single-lane until a second on-device recognizer instance is
-  validated on hardware.
+- Caption mode: one session (primary → target). Traditional Chinese → English
+  tries two recognizers and reports dual only after both become ready.
+  On fallback the primary keeps listening; the next START tries both again.
+- Unlike the Apple analyzer, the Android driver gives each final a range on
+  a shared cursor. The composer sees only the current turn. A primary Latin
+  span can use secondary English from that turn; a secondary-only final can
+  stand alone. Committed rows retain their IDs for late translations and
+  leave the document at the 400-row cap. START resets the transcript and
+  cancels outstanding translations; internal retries do not.
 - Conversation mode: one caption session per side (Android *has* spoken
   language detection, so no dual transcribers are needed). Session A hears
   the primary language and targets the secondary; session B is the reverse.

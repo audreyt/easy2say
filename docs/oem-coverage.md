@@ -17,7 +17,7 @@ the receipt plus the observed outcome to the row below.
 
 | Device class | On-device speech | Translation | VAD | Taigi/Diarizer | Status |
 |---|---|---|---|---|---|
-| Pixel 11 Pro Fold (Android 17, GMS) | ✅ `cmn-Hant-TW` + `en-US` | ✅ `zh-Hant→en` after system pack install | Recognizer bounds; inline Silero for Taigi | weights-gated | Validated — see receipt and dual result |
+| Pixel 11 Pro Fold (Android 17, GMS) | ✅ `cmn-Hant-TW` + `en-US` | ✅ `zh-Hant→en` after system pack install | Recognizer bounds; inline Silero for Taigi | weights-gated | Partial hardware coverage (2026-12-09); later fixes tested on JVM |
 | Pixel 6+ (GMS, Play Services current) | ✅ downloadable packs | ✅ GMS backend | ✅ bundled | weights-gated | Reference: validate first |
 | Samsung Galaxy S (One UI 6+, GMS) | ✅ expected (Google packs) | ✅ expected | ✅ bundled | weights-gated | Unverified |
 | Xiaomi/OPPO/vivo global (GMS) | ✅ expected | ✅ expected | ✅ bundled | weights-gated | Unverified |
