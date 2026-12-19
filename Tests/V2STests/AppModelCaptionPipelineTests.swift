@@ -19,6 +19,24 @@ final class AppModelCaptionPipelineTests: XCTestCase {
         try? FileManager.default.removeItem(at: settingsURL)
     }
 
+    func testMicrophoneLanguageOverrideKeepsTranscriptInOriginalPane() {
+        let model = makeModel(mode: .balanced)
+        model.refreshSources()
+        let mic = PipelineTestCatalog.source
+        for (language, locale, text) in [("ja", "ja-JP", "こんにちは"), ("fr", "fr-FR", "Bonjour")] {
+            model.sourceLanguageOverrides = [mic.id: language]
+            let row = CaptionRow(
+                id: CaptionRowID(sessionID: 1, ordinal: 0),
+                languageID: locale, targetLanguageID: "zh-Hant",
+                text: text, stableLength: text.count, isSealed: true, isFinal: true,
+                translation: "你好", translationIsDraft: false, speakerIndex: nil, createdMs: 0
+            )
+            let panes = CaptionPaneProjection.paneTexts(for: row, config: model.captionPaneConfig)
+            XCTAssertEqual(panes[.original]?.text, text)
+            XCTAssertEqual(panes[.translated]?.text, "你好")
+        }
+    }
+
     func testSessionEventsDriveDocumentTranscriptAndOverlay() async throws {
         let model = makeModel(mode: .balanced)
         let session = try await startInjectedSession(on: model)
