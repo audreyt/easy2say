@@ -99,6 +99,8 @@ class TaigiCaptureSession(
                 continue
             } catch (_: UnsupportedOperationException) {
                 continue
+            } catch (_: SecurityException) {
+                return null
             }
             if (record.state != AudioRecord.STATE_INITIALIZED) {
                 record.release()
